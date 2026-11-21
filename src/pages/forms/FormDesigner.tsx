@@ -85,6 +85,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 
+/** 下划线风格页签：覆盖 tabs.tsx 默认的胶囊背景与激活态阴影。 */
+const underlineTabTriggerClass =
+  'h-10 rounded-none border-b-2 border-transparent px-4 py-2.5 text-muted-foreground ' +
+  'data-[state=active]:border-primary data-[state=active]:bg-transparent ' +
+  'data-[state=active]:text-foreground data-[state=active]:shadow-none'
+
 const typeLabels: Record<string, string> = {
   TEXT: '单行文本',
   NTEXT: '多行文本',
@@ -928,10 +934,11 @@ export function FormDesigner({
       </SettingsPageHeader>
 
       <Tabs value={designTab} onValueChange={setDesignTab} className="flex min-h-0 flex-1 flex-col">
-        <div className="flex items-center justify-between px-3 pt-2">
-          <TabsList>
-            <TabsTrigger value="layout">表单布局</TabsTrigger>
-            {!form.builtin && <TabsTrigger value="display-controls">显示控制</TabsTrigger>}
+        <div className="flex items-center justify-between border-b px-3 pt-2">
+          <TabsList className="h-auto justify-start rounded-none bg-transparent p-0">
+            <TabsTrigger value="layout" className={underlineTabTriggerClass}>表单布局</TabsTrigger>
+            {!form.builtin &&
+              <TabsTrigger value="display-controls" className={underlineTabTriggerClass}>显示控制</TabsTrigger>}
           </TabsList>
           <span className="hidden text-xs text-muted-foreground xl:block">
             {designTab === 'layout'

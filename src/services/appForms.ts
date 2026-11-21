@@ -1,6 +1,7 @@
 import {requestJson} from '@/services/http'
 import {cachedFetch, createAppDataCache} from '@/services/appDataCache'
 import {invalidateAppNavDestinations} from '@/services/appNavigation'
+import type {DirectorySelection} from '@/types/directory'
 
 export type AppFormFieldType =
   | 'TEXT'
@@ -150,6 +151,8 @@ export interface AppFormItem {
   referenceField?: string
 }
 
+export type AppFormReadScope = 'SELF' | 'DEPARTMENT' | 'APP'
+
 export interface AppForm {
   name: string
   label: string
@@ -163,6 +166,8 @@ export interface AppForm {
   fields: AppFormField[]
   layout: AppFormLayout
   viewTabs: AppFormViewTab[]
+  readScope?: AppFormReadScope | null
+  featurePermissions?: AppFormFeaturePermission[] | null
 }
 
 export interface AppFormInput {
@@ -266,6 +271,22 @@ export function getAppForm(appId: string, name: string): Promise<AppForm> {
     requestJson<AppForm>(`${API_BASE}/${appId}/forms/${encodeURIComponent(name)}`).then(normalizeForm))
 }
 
+/**
+ * 表单功能权限项。存储、PATCH 入参与表单详情响应使用同一形状：
+ * - id 功能标识；label/group/type 为目录元信息（响应中有，写入可省略）
+ * - enabled 是否启用（响应恒为 boolean，PATCH 省略表示不改）
+ * - members 授权成员，[] 表示所有可访问此表单的成员（PATCH 省略表示不改）
+ */
+export interface AppFormFeaturePermission {
+  id: string
+  label?: string
+  group?: string
+  type?: string
+  enabled?: boolean
+  members?: DirectorySelection[]
+}
+
+
 function invalidateFormCaches(appId: string, name?: string) {
   formListCache.delete(appId)
   if (name) {
@@ -300,16 +321,32 @@ export async function updateAppForm(
   return form
 }
 
-export async function patchAppFormViewTabs(
+export function patchAppFormViewTabs(appId: string, name: string, viewTabs: AppFormViewTab[]): Promise<AppForm> {
+  return patchAppForm(appId, name, {viewTabs})
+}
+
+export function patchAppFormReadScope(appId: string, name: string, readScope: AppFormReadScope): Promise<AppForm> {
+  return patchAppForm(appId, name, {readScope})
+}
+
+export function patchAppFormPermissions(
   appId: string,
   name: string,
-  viewTabs: AppFormViewTab[],
+  featurePermissions: AppFormFeaturePermission[],
+): Promise<AppForm> {
+  return patchAppForm(appId, name, {featurePermissions})
+}
+
+async function patchAppForm(
+  appId: string,
+  name: string,
+  changes: Partial<Pick<AppForm, 'viewTabs' | 'readScope'>> & { featurePermissions?: AppFormFeaturePermission[] },
 ): Promise<AppForm> {
   const form = normalizeForm(await requestJson<AppForm>(
     `${API_BASE}/${appId}/forms/${encodeURIComponent(name)}`,
     {
       method: 'PATCH',
-      body: JSON.stringify({viewTabs}),
+      body: JSON.stringify(changes),
     },
   ))
   invalidateFormCaches(appId, form.name || name)

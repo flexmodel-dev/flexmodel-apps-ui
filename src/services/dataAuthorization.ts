@@ -25,7 +25,7 @@ export interface DataAuthorization {
   controls: FormPermissionControl[]
 }
 export type DataAuthorizationInput = Omit<DataAuthorization, 'id' | 'appId' | 'formName'>
-const base = (app: string, form: string) => `/api/apps/${encodeURIComponent(app)}/forms/${encodeURIComponent(form)}/authorizations`
+const base = (app: string, form: string) => `/api/apps/${encodeURIComponent(app)}/forms/${encodeURIComponent(form)}/data-authorizations`
 export const listDataAuthorizations = (app: string, form: string) => requestJson<DataAuthorization[]>(base(app, form))
 export const saveDataAuthorization = (app: string, form: string, value: DataAuthorizationInput, id?: string) => requestJson<DataAuthorization>(`${base(app, form)}${id ? `/${encodeURIComponent(id)}` : ''}`, {method: id ? 'PUT' : 'POST', body: JSON.stringify(value)})
 export const deleteDataAuthorization = (app: string, form: string, id: string) => requestJson<void>(`${base(app, form)}/${encodeURIComponent(id)}`, {method: 'DELETE'})

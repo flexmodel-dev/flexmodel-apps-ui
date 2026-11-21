@@ -22,7 +22,7 @@ import ContactsHome from '@/pages/ContactsHome'
 import UserSettings from '@/pages/UserSettings'
 import FormDesign from '@/pages/forms/FormDesign'
 import FormSettings from '@/pages/forms/FormSettings'
-import FormDataPermissions from '@/pages/forms/FormDataPermissions'
+import FormPermissions from '@/pages/forms/FormPermissions'
 import AiChatPage from '@/pages/ai/AiChatPage'
 import {AdminApprovals, AdminRoles, AdminUsers,} from '@/pages/admin'
 import {MessageViewport} from '@/components/ui/message'
@@ -97,7 +97,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           {/* 管理中心 */}
           <Route path="/admin/apps/:appId/forms/:formName/base"
                  element={<FormSettings section="base"/>}/>
-          <Route path="/admin/apps/:appId/forms/:formName/data-permissions" element={<FormDataPermissions/>}/>
+          <Route path="/admin/apps/:appId/forms/:formName/permissions" element={<FormPermissions/>}/>
           <Route path="/admin/apps/:appId/forms/:formName/form-design"
                  element={<FormDesign/>}/>
           <Route path="/admin/users" element={<AdminUsers/>}/>

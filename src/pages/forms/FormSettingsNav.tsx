@@ -5,7 +5,7 @@ import {cn} from '@/lib/utils'
 const sections = [
   {key: 'base', label: '基本信息', icon: Info},
   {key: 'form-design', label: '表单设计', icon: LayoutTemplate},
-  {key: 'data-permissions', label: '数据权限', icon: Shield},
+  {key: 'permissions', label: '权限管理', icon: Shield},
 ]
 
 export function formSettingsBackPath(appId: string, formName: string) {
@@ -22,7 +22,7 @@ export function FormSettingsNav({appId, formName, mobile = false}: {
   const {pathname} = useLocation()
   return <nav aria-label="表单设置"
               className={mobile ? 'flex gap-1 overflow-x-auto border-t p-2 lg:hidden' : 'space-y-1 p-2'}>
-    {sections.filter(item => appId !== 'system' || item.key !== 'data-permissions').map(({
+    {sections.filter(item => appId !== 'system' || item.key !== 'permissions').map(({
                                                                                                              key,
                                                                                                              label,
                                                                                                              icon: Icon

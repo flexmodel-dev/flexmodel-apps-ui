@@ -7,13 +7,14 @@ import {formSettingsBackPath, FormSettingsNav} from '@/pages/forms/FormSettingsN
 import {DirectoryMemberPicker} from '@/components/shared/DirectoryMemberPicker'
 import {AppLoading} from '@/components/shared/AppLoading'
 import {FilterConditionEditor} from '@/pages/forms/FilterConditionEditor'
+import {FormFeaturePermissions} from '@/pages/forms/FormFeaturePermissions'
 import {Button} from '@/components/ui/button'
 import {Checkbox} from '@/components/ui/checkbox'
 import {Input} from '@/components/ui/input'
 import {ConfirmDialog} from '@/components/ui/dialog'
 import {BizDrawer} from '@/components/ui/drawer'
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs'
-import {type AppForm, getAppForm, getAppForms} from '@/services/appForms'
+import {type AppForm, type AppFormReadScope, getAppForm, getAppForms, patchAppFormReadScope} from '@/services/appForms'
 import {
   type DataAuthorization,
   type DataAuthorizationInput,
@@ -26,7 +27,7 @@ import {
   type ScopeType,
   toDirectorySelections,
 } from '@/services/dataAuthorization'
-import {toErrorMessage} from '@/lib/utils'
+import {cn, toErrorMessage} from '@/lib/utils'
 
 const dynamics: Array<{ type: ScopeType; label: string }> = [
   {type: 'SELF', label: '本人'}, {type: 'DIRECT_REPORTS', label: '直接下级'}, {
@@ -35,15 +36,23 @@ const dynamics: Array<{ type: ScopeType; label: string }> = [
   }, {type: 'ALL', label: '全部数据'},
 ]
 
-export default function FormDataPermissions() {
+const readScopes = [
+  {value: 'SELF', label: '仅本人', detail: '只有记录所有者可以查看。'},
+  {value: 'DEPARTMENT', label: '本部门', detail: '本人和与记录所有者同属任一直属部门的用户可查看，不含子部门。'},
+  {value: 'APP', label: '应用内可见', detail: '有此表单查看权限的登录用户可查看全部记录。'},
+] as const
+
+export default function FormPermissions() {
   const {appId = '', formName = ''} = useParams()
   const navigate = useNavigate()
+  const [tab, setTab] = React.useState('feature')
   const [forms, setForms] = React.useState<AppForm[]>([])
   const [root, setRoot] = React.useState<AppForm>()
   const [rules, setRules] = React.useState<DataAuthorization[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState('')
   const [busy, setBusy] = React.useState(false)
+  const [scopeDraft, setScopeDraft] = React.useState<AppFormReadScope>()
   const [draft, setDraft] = React.useState<DataAuthorizationInput>()
   const [editingId, setEditingId] = React.useState<string>()
   const [deleteId, setDeleteId] = React.useState<string>()
@@ -58,6 +67,8 @@ export default function FormDataPermissions() {
     let active = true;
     setLoading(true);
     setError('')
+    setRoot(undefined)
+    setScopeDraft(undefined)
     Promise.all([getAppForm(appId, formName), getAppForms(appId), listDataAuthorizations(appId, formName)])
       .then(([form, all, authorizations]) => {
         if (active) {
@@ -118,34 +129,106 @@ export default function FormDataPermissions() {
       setBusy(false)
     }
   }
+  const savedScope = root?.readScope ?? 'SELF'
+  const scope = scopeDraft ?? savedScope
+  const saveScope = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      setRoot(await patchAppFormReadScope(appId, formName, scope))
+      setScopeDraft(undefined)
+    } catch (caught) {
+      setError(toErrorMessage(caught, '保存默认查看范围失败'))
+    } finally {
+      setBusy(false)
+    }
+  }
   return <AdminLayout noOuterScroll contentClassName="flex h-full min-h-0 flex-col">
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card">
-      <SettingsPageHeader title={`数据权限`}
+      <SettingsPageHeader title="权限管理"
                           onBack={() => navigate(formSettingsBackPath(appId, formName))} backLabel="返回表单列表"
-                          actions={<Button disabled={loading || !root || busy} onClick={() => edit()}><Plus
-                            className="h-4 w-4"/>新增规则</Button>}>
+                          actions={tab === 'data' &&
+                            <Button disabled={loading || !root || busy} onClick={() => edit()}><Plus
+                              className="h-4 w-4"/>新增规则</Button>}>
         <FormSettingsNav appId={appId} formName={formName} mobile/>
       </SettingsPageHeader>
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        {loading ? <AppLoading center label="正在加载授权规则"/> : root && <>
-          <p
-            className="rounded-md border p-4 text-sm text-muted-foreground">当前仅保存权限配置，尚未参与运行时数据访问控制。</p>
-          {!rules.length && <p className="py-6 text-center text-sm text-muted-foreground">暂无授权规则</p>}
-          {rules.map(rule => <div key={rule.id}
-                                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border p-4">
-            <div><p className="text-sm font-medium">{rule.name}<span
-              className="ml-2 text-xs text-muted-foreground">{rule.enabled ? '已启用' : '已停用'}</span></p>
-              <p
-                className="mt-1 text-xs text-muted-foreground">{rule.subjects.reduce((sum, item) => sum + (item.ids?.length ?? 0), 0)} 项授权成员
-                · {rule.controls.length} 张表单</p></div>
-            <div className="flex gap-2"><Button variant="secondary" size="sm" onClick={() => edit(rule)}><Pencil
-              className="h-4 w-4"/>编辑</Button>
-              <Button variant="ghost" size="sm" aria-label={`删除${rule.name}`}
-                      onClick={() => setDeleteId(rule.id)}><Trash2 className="h-4 w-4"/></Button></div>
-          </div>)}
-        </>}
-      </div>
+      <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 overflow-y-auto p-4">
+        <TabsList aria-label="表单权限"
+                  className="h-auto w-full justify-start rounded-none border-b bg-transparent p-0">
+          <TabsTrigger value="feature"
+                       className="h-10 rounded-none border-b-2 border-transparent px-4 py-2.5 text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none">
+            功能权限
+          </TabsTrigger>
+          <TabsTrigger value="data"
+                       className="h-10 rounded-none border-b-2 border-transparent px-4 py-2.5 text-muted-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none">
+            数据权限
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="feature" className="mt-4">
+          <FormFeaturePermissions key={`${appId}:${formName}`} appId={appId} formName={formName}/>
+        </TabsContent>
+        <TabsContent value="data" className="mt-4 space-y-6">
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          {loading ? <AppLoading center label="正在加载授权规则"/> : root && <>
+            <section aria-label="默认查看范围">
+              <h2 className="mb-2 text-sm font-bold">默认查看范围</h2>
+              <fieldset disabled={busy} className="divide-y rounded-md border bg-card">
+                <div className="px-4 py-3">
+                  <p className="text-sm text-muted-foreground">设置整张表单的记录可见范围，不授予修改或删除权限。</p>
+                  <div className="mt-3 grid gap-2 md:grid-cols-3">
+                    {readScopes.map(option => <label key={option.value}
+                                                     className={cn(
+                                                       'flex items-start gap-2 rounded-md border p-3 text-sm transition-colors',
+                                                       scope === option.value ? 'border-primary bg-primary/5' : 'hover:bg-muted/50',
+                                                     )}>
+                      <input type="radio" name="readScope" value={option.value} checked={scope === option.value}
+                             onChange={() => setScopeDraft(option.value)} className="mt-1 accent-primary"/>
+                      <span><span className="block font-medium">{option.label}</span>
+                        <span className="text-xs text-muted-foreground">{option.detail}</span></span>
+                    </label>)}
+                  </div>
+                </div>
+                <div className="flex justify-end px-4 py-3">
+                  <Button size="sm" disabled={busy || scope === savedScope} onClick={saveScope}>保存查看范围</Button>
+                </div>
+              </fieldset>
+            </section>
+            <section aria-label="额外授权">
+              <h2 className="mb-2 text-sm font-bold">额外授权</h2>
+              <div className="overflow-hidden rounded-md border bg-card">
+                <p
+                  className="border-b px-4 py-3 text-sm text-muted-foreground">额外授权规则目前仅保存配置，不会改变默认查看范围。</p>
+                {!rules.length
+                  ? <p className="px-4 py-8 text-center text-sm text-muted-foreground">暂无授权规则</p>
+                  : <ul className="divide-y">
+                    {rules.map(rule => <li key={rule.id}
+                                           className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-2 text-sm font-medium">
+                          <span className="truncate">{rule.name}</span>
+                          <span className={cn(
+                            'shrink-0 rounded px-1.5 py-0.5 text-[10px] font-normal',
+                            rule.enabled ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground',
+                          )}>{rule.enabled ? '已启用' : '已停用'}</span>
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {rule.subjects.reduce((sum, item) => sum + (item.ids?.length ?? 0), 0)} 项授权成员
+                          · {rule.controls.length} 张表单
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 gap-2">
+                        <Button variant="secondary" size="sm" onClick={() => edit(rule)}><Pencil
+                          className="h-4 w-4"/>编辑</Button>
+                        <Button variant="ghost" size="sm" aria-label={`删除${rule.name}`}
+                                onClick={() => setDeleteId(rule.id)}><Trash2 className="h-4 w-4"/></Button>
+                      </div>
+                    </li>)}
+                  </ul>}
+              </div>
+            </section>
+          </>}
+        </TabsContent>
+      </Tabs>
     </div>
     <BizDrawer open={!!draft} onOpenChange={open => {
       if (!busy && !open) setDraft(undefined)
