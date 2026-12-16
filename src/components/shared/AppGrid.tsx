@@ -1,5 +1,6 @@
 import * as React from 'react'
 import {Link} from 'react-router-dom'
+import {Download, MoreVertical, Pencil, Plus, Star, Trash2} from 'lucide-react'
 import {
   closestCenter,
   DndContext,
@@ -19,6 +20,8 @@ import {
 } from '@dnd-kit/sortable'
 import {CSS} from '@dnd-kit/utilities'
 import {AppIcon} from './AppIcon'
+import {Button} from '@/components/ui/button'
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu'
 import type {App} from '@/services/apps'
 import {getAppPrimaryColor} from '@/theme/appPrimaryColors'
 import {cn} from '@/lib/utils'
@@ -61,13 +64,28 @@ function SortableAppCard<T extends GridApp>({app, sortable, dragEndedAtRef, onOp
   </div>
 }
 
-/** 应用管理与个人收藏共用卡片、排序手势和拖动后的点击保护；未传 onReorder 时不可拖动。 */
-export function AppGrid<T extends GridApp>({apps, onReorder, onOpen, renderActions, renderLeading}: {
+/** 工作台与应用管理共用的应用卡片：拖动排序、收藏星标与统一的「更多」菜单；未传 onReorder 时不可拖动。 */
+export function AppGrid<T extends GridApp>({
+                                             apps,
+                                             onReorder,
+                                             onOpen,
+                                             onCreate,
+                                             favorites,
+                                             onToggleFavorite,
+                                             onEdit,
+                                             onExport,
+                                             onDelete
+                                           }: {
   apps: T[];
   onReorder?: (apps: T[]) => void;
   onOpen?: (app: T) => void;
-  renderActions?: (app: T) => React.ReactNode;
-  renderLeading?: (app: T) => React.ReactNode
+  /** 传入后在最左侧显示虚线「新增应用」占位块。 */
+  onCreate?: () => void;
+  favorites?: string[];
+  onToggleFavorite?: (app: T) => void;
+  onEdit?: (app: T) => void;
+  onExport?: (app: T) => void;
+  onDelete?: (app: T) => void
 }) {
   const dragEndedAtRef = React.useRef(0)
   // 拖放后的原生 click 可能被 dnd-kit 截停，须在捕获阶段阻止链接的默认导航。
@@ -95,13 +113,55 @@ export function AppGrid<T extends GridApp>({apps, onReorder, onOpen, renderActio
     const from = apps.findIndex(app => app.id === active.id), to = apps.findIndex(app => app.id === over.id)
     if (from >= 0 && to >= 0) onReorder(arrayMove(apps, from, to))
   }
+  const hasMenu = Boolean(onToggleFavorite || onEdit || onExport || onDelete)
   return <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}
                      onDragCancel={finishDrag}>
     <SortableContext items={apps.map(app => app.id)} strategy={rectSortingStrategy}>
       <div className="grid min-w-0 max-w-full grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-x-4 gap-y-6">
-        {apps.map(app => <SortableAppCard key={app.id} app={app} sortable={Boolean(onReorder)}
-                                          dragEndedAtRef={dragEndedAtRef} onOpen={onOpen} actions={renderActions?.(app)}
-                                          leading={renderLeading?.(app)}/>)}
+        {onCreate && (
+          <button type="button" aria-label="新增应用" onClick={onCreate}
+                  className="group flex min-w-0 flex-col items-center gap-2 rounded-xl border border-dashed px-1 pb-2 pt-3 text-muted-foreground transition-colors hover:border-primary/60 hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-muted/40">
+              <Plus className="h-8 w-8"/>
+            </span>
+            <span className="w-full break-words text-center text-sm">新增应用</span>
+          </button>
+        )}
+        {apps.map(app => {
+          const isFavorite = favorites?.includes(app.id) ?? false
+          const leading = onToggleFavorite && (
+            <button type="button" aria-label={`收藏星标：${app.name}`} aria-pressed={isFavorite}
+                    onClick={() => onToggleFavorite(app)}
+                    className="flex items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:opacity-100">
+              <Star
+                className={cn('h-4 w-4', isFavorite ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground')}/>
+            </button>
+          )
+          const actions = hasMenu && <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="secondary" size="icon" aria-label={`更多操作：${app.name}`}
+                      className="h-7 w-7 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 max-md:opacity-100">
+                <MoreVertical className="h-3.5 w-3.5"/>
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {onEdit &&
+                <DropdownMenuItem onClick={() => onEdit(app)}><Pencil className="h-4 w-4"/> 编辑应用</DropdownMenuItem>}
+              {onToggleFavorite &&
+                <DropdownMenuItem onClick={() => onToggleFavorite(app)}><Star
+                  className="h-4 w-4"/>{isFavorite ? '取消收藏' : '收藏应用'}</DropdownMenuItem>}
+              {onExport &&
+                <DropdownMenuItem onClick={() => onExport(app)}><Download
+                  className="h-4 w-4"/> 导出应用</DropdownMenuItem>}
+              {onDelete &&
+                <DropdownMenuItem onClick={() => onDelete(app)}><Trash2
+                  className="h-4 w-4"/> 删除应用</DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          return <SortableAppCard key={app.id} app={app} sortable={Boolean(onReorder)}
+                                  dragEndedAtRef={dragEndedAtRef} onOpen={onOpen} actions={actions}
+                                  leading={leading}/>
+        })}
       </div>
     </SortableContext>
   </DndContext>

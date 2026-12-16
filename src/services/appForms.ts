@@ -273,15 +273,12 @@ export function getAppForm(appId: string, name: string): Promise<AppForm> {
 
 /**
  * 表单功能权限项。存储、PATCH 入参与表单详情响应使用同一形状：
- * - id 功能标识；label/group/type 为目录元信息（响应中有，写入可省略）
+ * - id 功能标识；展示名称与分组由前端目录维护（见 FormFeaturePermissions 的 FEATURE_CATALOG）
  * - enabled 是否启用（响应恒为 boolean，PATCH 省略表示不改）
  * - members 授权成员，[] 表示所有可访问此表单的成员（PATCH 省略表示不改）
  */
 export interface AppFormFeaturePermission {
   id: string
-  label?: string
-  group?: string
-  type?: string
   enabled?: boolean
   members?: DirectorySelection[]
 }

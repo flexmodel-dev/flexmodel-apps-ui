@@ -1,6 +1,6 @@
 import * as React from 'react'
 import {useNavigate} from 'react-router-dom'
-import {Download, MoreVertical, Pencil, Plus, Trash2, Upload} from 'lucide-react'
+import {Plus, Upload} from 'lucide-react'
 import {AdminLayout} from '@/components/layout/AdminLayout'
 import {Button} from '@/components/ui/button'
 import {ConfirmDialog} from '@/components/ui/dialog'
@@ -9,8 +9,8 @@ import {AppCreateDialog} from '@/pages/apps/AppCreateDialog'
 import {AppPackageExportDialog} from '@/pages/apps/AppPackageExportDialog'
 import {AppPackageImportDialog} from '@/pages/apps/AppPackageImportDialog'
 import {Empty} from '@/components/ui/empty'
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,} from '@/components/ui/dropdown-menu'
 import {AppGrid} from '@/components/shared/AppGrid'
+import {useAppFavorites} from '@/components/shared/useAppFavorites'
 import {type App, deleteApp, getApps, invalidateAppCaches, reorderApps} from '@/services/apps'
 import type {AppPackagePreview} from '@/services/appPackages'
 import {listAppTemplates} from '@/services/appTemplates'
@@ -33,6 +33,7 @@ export default function AppManagement() {
   const [templateName, setTemplateName] = React.useState('')
   const [templateCount, setTemplateCount] = React.useState<number | null>(null)
   const [reorderError, setReorderError] = React.useState<string | null>(null)
+  const {favorites, toggleFavorite} = useAppFavorites(apps)
   const showTemplateEntry = templateCount !== 0
   const handleReorder = (next: App[]) => {
     const previous = apps
@@ -118,24 +119,13 @@ export default function AppManagement() {
               {reorderError && (
                 <div className="mb-3 text-sm text-destructive" role="alert">{reorderError}</div>
               )}
-              <AppGrid apps={apps} onReorder={handleReorder} renderActions={app => (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="secondary" size="icon" title="更多操作"
-                            className="h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100">
-                      <MoreVertical className="h-3.5 w-3.5"/>
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => navigate('/admin/apps/' + app.id + '/settings/basic')}><Pencil
-                      className="h-4 w-4"/> 编辑应用</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setExportTarget(app)}><Download
-                      className="h-4 w-4"/> 导出应用</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setDeleteTarget(app)}><Trash2
-                      className="h-4 w-4"/> 删除应用</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}/>
+              <AppGrid apps={apps} onReorder={handleReorder}
+                       onCreate={() => setCreateOpen(true)}
+                       favorites={favorites}
+                       onToggleFavorite={app => toggleFavorite(app.id)}
+                       onEdit={app => navigate('/admin/apps/' + app.id + '/settings/basic')}
+                       onExport={setExportTarget}
+                       onDelete={setDeleteTarget}/>
             </>
           )}
         </div>

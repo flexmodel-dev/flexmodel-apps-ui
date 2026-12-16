@@ -1,5 +1,5 @@
 import * as React from 'react'
-import {Link} from 'react-router-dom'
+import {Link, useNavigate} from 'react-router-dom'
 import {
   Bell,
   Bot,
@@ -8,7 +8,6 @@ import {
   Clock3,
   Inbox,
   LayoutGrid,
-  MoreVertical,
   Plus,
   Send,
   Star,
@@ -18,18 +17,23 @@ import {
 import {AdminLayout} from '@/components/layout/AdminLayout'
 import {AppIcon} from '@/components/shared/AppIcon'
 import {AppGrid} from '@/components/shared/AppGrid'
+import {useAppFavorites} from '@/components/shared/useAppFavorites'
 import {AppLoading} from '@/components/shared/AppLoading'
 import {appIcons} from '@/data/appIcons'
 import {Button} from '@/components/ui/button'
-import {BizDialog} from '@/components/ui/dialog'
+import {BizDialog, ConfirmDialog} from '@/components/ui/dialog'
 import {Empty} from '@/components/ui/empty'
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu'
 import {AiComposer} from '@/pages/ai/AiChat'
 import {useAiAssistant} from '@/pages/ai/AiProvider'
 import {InstanceDrawer} from '@/pages/approvals/InstanceDrawer'
+import {AppCreateDialog} from '@/pages/apps/AppCreateDialog'
+import {AppPackageExportDialog} from '@/pages/apps/AppPackageExportDialog'
+import {AppPackageImportDialog} from '@/pages/apps/AppPackageImportDialog'
 import {AppRecordDrawer} from '@/pages/records/AppRecordDrawer'
 import {getAuthSession} from '@/services/auth'
-import {type App, getApps} from '@/services/apps'
+import {type App, deleteApp, getApps, invalidateAppCaches} from '@/services/apps'
+import type {AppPackagePreview} from '@/services/appPackages'
+import {listAppTemplates} from '@/services/appTemplates'
 import {type ApprovalCounts, type ApprovalItem, getApprovalCounts, listPersonalApprovals} from '@/services/approvals'
 import {listNotifications} from '@/services/notifications'
 import {getRecentUses, type RecentUse} from '@/lib/recentUsage'
@@ -39,34 +43,8 @@ const cardClass = 'min-w-0 rounded-xl border bg-card p-4 sm:p-5'
 const tileClass = 'group flex w-full min-w-0 flex-col items-center gap-2 rounded-xl px-1 py-3 text-center transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 const metricIcons = {pending: Inbox, handled: CheckCheck, initiated: Send, copied: Bell}
 
-const FAVORITES_KEY = 'flexmodel-apps.workbench-favorites'
 const PENDING_PREVIEW_SIZE = 5
 const RECENT_PREVIEW_SIZE = 6
-
-function loadFavoriteIds(apps: App[], recent: RecentUse[]): string[] {
-  try {
-    const raw = window.localStorage.getItem(FAVORITES_KEY)
-    if (raw) {
-      const ids = JSON.parse(raw)
-      if (Array.isArray(ids)) return apps.filter(app => ids.includes(app.id)).map(app => app.id)
-    }
-  } catch {
-    // 本地存储不可用时收藏退化为本次会话内生效。
-  }
-  // 首次进入没有收藏记录：以最近使用过的应用作为初始收藏，避免"收藏"与"所有"完全相同。
-  return [...new Set(recent.map(item => item.appId))]
-    .filter(id => apps.some(app => app.id === id))
-    .slice(0, 8)
-}
-
-function saveFavoriteIds(ids: string[]): string[] {
-  try {
-    window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(ids))
-  } catch {
-    // 同上，忽略存储失败。
-  }
-  return ids
-}
 
 function formatRelativeTime(at: number): string {
   if (!Number.isFinite(at)) return ''
@@ -79,8 +57,8 @@ function formatRelativeTime(at: number): string {
 
 export default function AdminWorkbench() {
   const ai = useAiAssistant()
+  const navigate = useNavigate()
   const [apps, setApps] = React.useState<App[]>([])
-  const [favorites, setFavorites] = React.useState<string[]>([])
   const [counts, setCounts] = React.useState<ApprovalCounts | null>(null)
   const [copiedCount, setCopiedCount] = React.useState<number | null>(null)
   const [pendingItems, setPendingItems] = React.useState<ApprovalItem[]>([])
@@ -93,7 +71,24 @@ export default function AdminWorkbench() {
   const [error, setError] = React.useState<string | null>(null)
   const [selected, setSelected] = React.useState<ApprovalItem | null>(null)
   const [linkedRecord, setLinkedRecord] = React.useState<{ formName: string; recordId: string } | null>(null)
+  const [exportTarget, setExportTarget] = React.useState<App | null>(null)
+  const [deleteTarget, setDeleteTarget] = React.useState<App | null>(null)
+  const [deleteError, setDeleteError] = React.useState<string | null>(null)
+  const [isDeleting, setIsDeleting] = React.useState(false)
+  const [createOpen, setCreateOpen] = React.useState(false)
+  const [importOpen, setImportOpen] = React.useState(false)
+  const [templatePreview, setTemplatePreview] = React.useState<AppPackagePreview | null>(null)
+  const [templateName, setTemplateName] = React.useState('')
+  const [templateCount, setTemplateCount] = React.useState<number | null>(null)
   const mountedRef = React.useRef(true)
+  const {favorites, toggleFavorite, setFavoriteOrder} = useAppFavorites(apps, recent)
+
+  React.useEffect(() => {
+    // 目录为空时隐藏模板创建方式；请求失败保留入口，由创建弹窗展示错误与重试。
+    listAppTemplates()
+      .then(list => mountedRef.current && setTemplateCount(list.length))
+      .catch(() => mountedRef.current && setTemplateCount(null))
+  }, [])
 
   React.useEffect(() => {
     mountedRef.current = true
@@ -101,7 +96,6 @@ export default function AdminWorkbench() {
       .then((loadedApps) => {
         if (!mountedRef.current) return
         setApps(loadedApps)
-        setFavorites(loadFavoriteIds(loadedApps, recent))
       })
       .catch((caught: unknown) => {
         if (mountedRef.current) setError(toErrorMessage(caught, '加载工作台数据失败，请稍后重试。'))
@@ -138,8 +132,20 @@ export default function AdminWorkbench() {
     setLinkedRecord(null)
   }, [selected])
 
-  const toggleFavorite = (id: string) => setFavorites(ids =>
-    saveFavoriteIds(ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id]))
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    setIsDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteApp(deleteTarget.id)
+      setDeleteTarget(null)
+      setApps(await getApps())
+    } catch (caught) {
+      setDeleteError(toErrorMessage(caught, '删除应用失败，请稍后重试。'))
+    } finally {
+      setIsDeleting(false)
+    }
+  }
   const hour = Number(new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Shanghai',
     hour: '2-digit',
@@ -237,29 +243,13 @@ export default function AdminWorkbench() {
                           onClick={() => setManageOpen(true)}><Plus className="h-3.5 w-3.5"/>收藏应用</Button>
                 </div>
                 <AppGrid apps={visibleApps}
-                         onReorder={appsKind === 'favorite' ? next => setFavorites(saveFavoriteIds(next.map(app => app.id))) : undefined}
-                         renderLeading={app => {
-                           const isFavorite = favorites.includes(app.id)
-                           return <button type="button" aria-label={`收藏星标：${app.name}`} aria-pressed={isFavorite}
-                                          onClick={() => toggleFavorite(app.id)}
-                                          className="flex items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:opacity-100">
-                             <Star
-                               className={cn('h-4 w-4', isFavorite ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground')}/>
-                           </button>
-                         }}
-                         renderActions={app => <DropdownMenu>
-                           <DropdownMenuTrigger asChild>
-                             <Button variant="secondary" size="icon" aria-label={`更多操作：${app.name}`}
-                                     className="h-7 w-7 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 data-[state=open]:opacity-100 max-md:opacity-100">
-                               <MoreVertical className="h-3.5 w-3.5"/>
-                             </Button>
-                           </DropdownMenuTrigger>
-                           <DropdownMenuContent align="end">
-                             <DropdownMenuItem onClick={() => toggleFavorite(app.id)}><Star
-                               className="h-4 w-4"/>{favorites.includes(app.id) ? '取消收藏' : '收藏'}
-                             </DropdownMenuItem>
-                           </DropdownMenuContent>
-                         </DropdownMenu>}/>
+                         onReorder={appsKind === 'favorite' ? next => setFavoriteOrder(next.map(app => app.id)) : undefined}
+                         onCreate={appsKind === 'all' ? () => setCreateOpen(true) : undefined}
+                         favorites={favorites}
+                         onToggleFavorite={app => toggleFavorite(app.id)}
+                         onEdit={app => navigate(`/admin/apps/${app.id}/settings/basic`)}
+                         onExport={setExportTarget}
+                         onDelete={setDeleteTarget}/>
                 {appsKind === 'favorite' && !favorites.length &&
                   <Empty image={<Star className="h-7 w-7"/>} description="暂无收藏应用"><Button size="sm"
                                                                                                 variant="outline"
@@ -368,5 +358,69 @@ export default function AdminWorkbench() {
           className={cn('absolute right-2 top-2 h-3.5 w-3.5 text-muted-foreground', favorites.includes(app.id) && 'fill-primary text-primary')}/>
       </button>)}</div>
     </BizDialog>
+
+    <AppPackageExportDialog
+      open={Boolean(exportTarget)}
+      onOpenChange={open => {
+        if (!open) setExportTarget(null)
+      }}
+      appId={exportTarget?.id ?? ''}
+      appName={exportTarget?.name ?? ''}
+    />
+
+    <AppCreateDialog
+      open={createOpen}
+      onOpenChange={setCreateOpen}
+      templateEnabled={templateCount !== 0}
+      onCreated={() => {
+        getApps().then(loaded => mountedRef.current && setApps(loaded))
+      }}
+      onTemplateReady={(preview, name) => {
+        setTemplatePreview(preview)
+        setTemplateName(name)
+        setImportOpen(true)
+      }}
+      onAiCreate={prompt => {
+        setCreateOpen(false)
+        ai.openAssistant({prompt})
+      }}
+    />
+
+    <AppPackageImportDialog
+      open={importOpen}
+      onOpenChange={next => {
+        setImportOpen(next)
+        if (!next) {
+          setTemplatePreview(null)
+          setTemplateName('')
+        }
+      }}
+      onImported={() => {
+        invalidateAppCaches()
+        getApps().then(loaded => mountedRef.current && setApps(loaded))
+      }}
+      initialPreview={templatePreview}
+      initialName={templateName || null}
+    />
+
+    <ConfirmDialog
+      open={Boolean(deleteTarget)}
+      onOpenChange={(open) => {
+        if (!open && !isDeleting) {
+          setDeleteTarget(null)
+          setDeleteError(null)
+        }
+      }}
+      title="删除应用"
+      message={<>
+        确认删除应用「{deleteTarget?.name}」吗？将同时删除该应用菜单、工作流及独占表单和记录。
+        {deleteError ? (
+          <div className="mt-2 text-sm text-destructive" role="alert">{deleteError}</div>
+        ) : null}
+      </>}
+      busy={isDeleting}
+      confirmText="删除"
+      onConfirm={confirmDelete}
+    />
   </AdminLayout>
 }

@@ -13,6 +13,21 @@ import {
 } from '@/services/appForms'
 import type {DirectorySelection} from '@/types/directory'
 
+/** 功能展示目录：后台只存 id，名称、分组与形态由前端维护。 */
+const FEATURE_CATALOG = [
+  {id: 'create', label: '新增记录', group: '记录管理', type: 'BUTTON'},
+  {id: 'update', label: '编辑记录', group: '记录管理', type: 'BUTTON'},
+  {id: 'delete', label: '删除记录', group: '记录管理', type: 'BUTTON'},
+  {id: 'import', label: '导入记录', group: '数据流转', type: 'BUTTON'},
+  {id: 'export', label: '导出记录', group: '数据流转', type: 'BUTTON'},
+  {id: 'start-flow', label: '发起流程', group: '流程', type: 'BUTTON'},
+]
+
+function featureMeta(id: string) {
+  return FEATURE_CATALOG.find(feature => feature.id === id)
+    ?? {id, label: id, group: '其他', type: 'BUTTON'}
+}
+
 function FeatureSwitch({checked, label, disabled, onChange}: {
   checked: boolean
   label: string
@@ -68,7 +83,7 @@ export function FormFeaturePermissions({appId, formName}: { appId: string; formN
   if (!config) return <AppLoading center label="正在加载功能权限"/>
 
   const groups = config.reduce<{ label: string; features: AppFormFeaturePermission[] }[]>((result, item) => {
-    const label = item.group ?? '其他'
+    const label = featureMeta(item.id).group
     let group = result.find(entry => entry.label === label)
     if (!group) {
       group = {label, features: []}
@@ -132,16 +147,17 @@ export function FormFeaturePermissions({appId, formName}: { appId: string; formN
           {group.features.map(item => {
             const count = item.members?.length ?? 0
             const active = item.enabled !== false
+            const meta = featureMeta(item.id)
             return <li key={item.id} className="flex items-center gap-3 px-4 py-3">
-              <FeatureSwitch checked={active} label={`${active ? '停用' : '启用'}${item.label ?? item.id}`}
+              <FeatureSwitch checked={active} label={`${active ? '停用' : '启用'}${meta.label}`}
                              disabled={busyFeatures.includes(item.id)}
                              onChange={value => toggleEnabled(item, value)}/>
               <button type="button" disabled={!active} onClick={() => edit(item)}
-                      aria-label={`配置 ${item.label}`}
+                      aria-label={`配置 ${meta.label}`}
                       className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left disabled:cursor-not-allowed">
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="break-words text-sm font-medium">{item.label ?? item.id}</span>
-                  {item.type === 'BUTTON' && <Badge className="shrink-0 bg-muted text-muted-foreground">按钮</Badge>}
+                  <span className="break-words text-sm font-medium">{meta.label}</span>
+                  {meta.type === 'BUTTON' && <Badge className="shrink-0 bg-muted text-muted-foreground">按钮</Badge>}
                 </span>
                 <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
                   {active ? (count ? `指定成员 · ${count} 项` : '所有用户') : '已停用'}
@@ -155,7 +171,7 @@ export function FormFeaturePermissions({appId, formName}: { appId: string; formN
     <BizDialog open={!!target} onOpenChange={open => {
       if (!open && !saving) setTarget(undefined)
     }}
-               title={`配置功能权限 · ${target?.label ?? ''}`} footer={<>
+               title={`配置功能权限 · ${target ? featureMeta(target.id).label : ''}`} footer={<>
       <Button size="xs" variant="secondary" disabled={saving} onClick={() => setTarget(undefined)}>取消</Button>
       <Button size="xs" disabled={saving || (restricted && !members.length)}
               onClick={save}>{saving ? '保存中…' : '保存'}</Button>

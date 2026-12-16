@@ -271,7 +271,7 @@ test('问候语按上海时段显示，卡片标题统一带左侧图标', async
   }
 })
 
-test('更多菜单仅取消收藏，点击菜单不会误进应用', async ({page}) => {
+test('更多菜单包含编辑/收藏/导出/删除，点击菜单不会误进应用', async ({page}) => {
   await seedAllFavorites(page)
   const app = page.locator('[data-app-id="crm"]')
   const more = page.getByRole('button', {name: '更多操作：客户关系管理', exact: true})

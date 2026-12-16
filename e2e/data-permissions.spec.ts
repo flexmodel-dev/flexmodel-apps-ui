@@ -4,24 +4,17 @@ import type {DirectorySelection} from '../src/types/directory'
 const appId = 'permission-ui'
 const root = `/api/apps/${appId}`
 const location = `/#/admin/apps/${appId}/forms/customer/permissions`
-const featureCatalog = [
-  {id: 'create', label: '新增记录', group: '记录管理', type: 'BUTTON'},
-  {id: 'update', label: '编辑记录', group: '记录管理', type: 'BUTTON'},
-  {id: 'delete', label: '删除记录', group: '记录管理', type: 'BUTTON'},
-  {id: 'import', label: '导入记录', group: '数据流转', type: 'BUTTON'},
-  {id: 'export', label: '导出记录', group: '数据流转', type: 'BUTTON'},
-  {id: 'start-flow', label: '发起流程', group: '流程', type: 'BUTTON'},
-]
+const featureIds = ['create', 'update', 'delete', 'import', 'export', 'start-flow']
 
 async function setup(page: Page, forbidden = false) {
   const errors: string[] = []
   const saved: Array<Record<string, any>> = []
   const featurePermissions: Record<string, DirectorySelection[]> = {}
-  const featureEnabled: Record<string, boolean> = Object.fromEntries(featureCatalog.map(feature => [feature.id, true]))
-  const currentFeaturePermissions = () => featureCatalog.map(feature => ({
-    ...feature,
-    enabled: featureEnabled[feature.id] ?? true,
-    members: featurePermissions[feature.id] ?? [],
+  const featureEnabled: Record<string, boolean> = Object.fromEntries(featureIds.map(id => [id, true]))
+  const currentFeaturePermissions = () => featureIds.map(id => ({
+    id,
+    enabled: featureEnabled[id] ?? true,
+    members: featurePermissions[id] ?? [],
   }))
   page.on('pageerror', error => errors.push(error.message))
   const fields = [{name: 'name', label: '名称', type: 'TEXT', builtin: false, required: true}, {name: 'owner_id', label: '所有者', type: 'REFERENCE', referenceForm: 'f_user', builtin: true}]

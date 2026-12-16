@@ -162,7 +162,7 @@ async function upload(page: Page, name: string) {
 }
 
 async function openExportDialog(page: Page) {
-  await page.getByRole('button', {name: '更多操作'}).click()
+  await page.getByRole('button', {name: '更多操作：进销存管理', exact: true}).click()
   await page.getByRole('menuitem', {name: '导出应用'}).click()
   return page.getByRole('dialog')
 }
