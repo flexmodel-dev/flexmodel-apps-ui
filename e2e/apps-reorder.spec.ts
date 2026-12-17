@@ -119,3 +119,16 @@ test('普通点击仍进入应用', async ({page}) => {
   await page.locator('a:has-text("应用乙")').click()
   await expect(page).toHaveURL(/#\/apps\/app-b/)
 })
+
+test('新增应用卡片位于最后一个应用右侧并可打开新建弹窗', async ({page}) => {
+  await setup(page)
+  const create = page.getByRole('button', {name: '新增应用'})
+  const createBox = (await create.boundingBox())!
+  const lastAppBox = (await page.getByRole('link', {name: '应用丙'}).boundingBox())!
+
+  expect(createBox.y).toBe(lastAppBox.y)
+  expect(createBox.x).toBeGreaterThan(lastAppBox.x)
+
+  await create.click()
+  await expect(page.getByRole('dialog').getByRole('heading', {name: '新建应用'})).toBeVisible()
+})

@@ -79,7 +79,7 @@ export function AppGrid<T extends GridApp>({
   apps: T[];
   onReorder?: (apps: T[]) => void;
   onOpen?: (app: T) => void;
-  /** 传入后在最左侧显示虚线「新增应用」占位块。 */
+  /** 传入后在应用列表末尾显示虚线「新增应用」占位块。 */
   onCreate?: () => void;
   favorites?: string[];
   onToggleFavorite?: (app: T) => void;
@@ -118,15 +118,6 @@ export function AppGrid<T extends GridApp>({
                      onDragCancel={finishDrag}>
     <SortableContext items={apps.map(app => app.id)} strategy={rectSortingStrategy}>
       <div className="grid min-w-0 max-w-full grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-x-4 gap-y-6">
-        {onCreate && (
-          <button type="button" aria-label="新增应用" onClick={onCreate}
-                  className="group flex min-w-0 flex-col items-center gap-2 rounded-xl border border-dashed px-1 pb-2 pt-3 text-muted-foreground transition-colors hover:border-primary/60 hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-muted/40">
-              <Plus className="h-8 w-8"/>
-            </span>
-            <span className="w-full break-words text-center text-sm">新增应用</span>
-          </button>
-        )}
         {apps.map(app => {
           const isFavorite = favorites?.includes(app.id) ?? false
           const leading = onToggleFavorite && (
@@ -162,6 +153,15 @@ export function AppGrid<T extends GridApp>({
                                   dragEndedAtRef={dragEndedAtRef} onOpen={onOpen} actions={actions}
                                   leading={leading}/>
         })}
+        {onCreate && (
+          <button type="button" aria-label="新增应用" onClick={onCreate}
+                  className="group flex min-w-0 flex-col items-center gap-2 rounded-xl border border-dashed px-1 pb-2 pt-3 text-muted-foreground transition-colors hover:border-primary/60 hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-muted/40">
+              <Plus className="h-8 w-8"/>
+            </span>
+            <span className="w-full break-words text-center text-sm">新增应用</span>
+          </button>
+        )}
       </div>
     </SortableContext>
   </DndContext>
